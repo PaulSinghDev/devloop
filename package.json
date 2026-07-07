@@ -2,7 +2,15 @@
   "name": "@makingstuffs/devloop",
   "version": "0.1.0",
   "description": "A scripted agentic dev loop: intake -> triage -> dev agent -> checks -> independent review -> PR",
-  "keywords": ["devloop", "cli", "agentic", "workflow", "claude", "ai", "developer-tools"],
+  "keywords": [
+    "devloop",
+    "cli",
+    "agentic",
+    "workflow",
+    "claude",
+    "ai",
+    "developer-tools"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -45,5 +53,6 @@
     "tsx": "^4.23.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.10"
-  }
+  },
+  "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
 }
