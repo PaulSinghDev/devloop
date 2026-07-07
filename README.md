@@ -7,6 +7,18 @@ to an open pull request by running a fixed, auditable control flow:
 task → intake → triage → [ dev agent → checks → independent review ]* → human gate → ship (push + PR)
 ```
 
+## Install
+
+```sh
+# Install globally:
+npm install -g @makingstuffs/devloop
+
+# One-off usage without installing:
+npx @makingstuffs/devloop <command>
+```
+
+The command is `devloop`.
+
 ## What devloop is (workflow, not agent)
 
 devloop is **not** an autonomous agent that decides its own next step. It is a
@@ -227,11 +239,36 @@ executed is your own `checks` commands, which come from your trusted config. The
 warning above is specifically about what **the dev executor** may do with the
 tools *you* grant it.
 
-## Development
+## Contributing / Development
+
+Clone the repo and install dependencies:
 
 ```sh
-npm run typecheck   # tsc --noEmit
-npm test            # vitest run
+git clone https://github.com/makingstuffs/devloop.git
+cd devloop
+npm install
 ```
 
-No build step: the CLI runs TypeScript directly via `tsx` (ESM, Node >= 20).
+Run the test suite and type-checker:
+
+```sh
+npm test            # vitest run (160 tests)
+npm run typecheck   # tsc --noEmit
+```
+
+Build compiled output:
+
+```sh
+npm run build       # tsc -p tsconfig.build.json → dist/
+```
+
+Run from source (no build step — uses tsx directly):
+
+```sh
+npm run dev -- init
+npm run dev -- run --dry-run "test task"
+npm run dev -- --help
+```
+
+The `bin/devloop.mjs` shim registers tsx and imports `src/cli.ts` directly,
+so there is no build step for contributors during day-to-day development.

@@ -1,15 +1,28 @@
 {
-  "name": "devloop",
+  "name": "@makingstuffs/devloop",
   "version": "0.1.0",
   "description": "A scripted agentic dev loop: intake -> triage -> dev agent -> checks -> independent review -> PR",
+  "keywords": ["devloop", "cli", "agentic", "workflow", "claude", "ai", "developer-tools"],
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "bin": {
-    "devloop": "./bin/devloop.mjs"
+    "devloop": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "rm -rf dist",
+    "prepack": "npm run clean && npm run build",
+    "dev": "node bin/devloop.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

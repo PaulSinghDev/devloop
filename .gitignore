@@ -1,3 +1,5 @@
 node_modules/
+dist/
 .devloop/
 .DS_Store
+.claude
