@@ -7,6 +7,16 @@ import { EXIT_HARD_ERROR } from "./exit-codes.js";
 /** The gitignore entry ensuring run artifacts are never committed. */
 const GITIGNORE_ENTRY = ".devloop/";
 
+/** The raw options commander parses for `devloop run` (camelCased flags). */
+interface RunCliOptions {
+  spec?: string;
+  gate?: boolean;
+  auto?: boolean;
+  model?: string;
+  config?: string;
+  dryRun?: boolean;
+}
+
 /**
  * Ensure `.devloop/` is ignored in the target repo's `.gitignore`, creating the
  * file if absent and not duplicating an existing entry.
@@ -71,19 +81,32 @@ export function buildProgram(): Command {
 
   program
     .command("run")
-    .description("Run the end-to-end dev loop for a task (not yet implemented)")
+    .description("Run the end-to-end dev loop for a task")
     .argument("<task>", "The task description")
     .option("--spec <file>", "Path to a pre-written task spec file")
     .option("--gate", "Force a human gate before shipping")
     .option("--auto", "Allow autonomous shipping without a human gate")
     .option("--model <id>", "Override the dev executor model id")
     .option("--config <path>", "Path to the devloop config file")
-    .option("--dry-run", "Plan without making changes")
-    .action(() => {
-      process.stderr.write(
-        "devloop run: not implemented yet (the pipeline arrives in a later phase).\n",
-      );
-      process.exitCode = EXIT_HARD_ERROR;
+    .option("--dry-run", "Exercise the pipeline with no API keys, binaries, or network")
+    .action(async (task: string, opts: RunCliOptions) => {
+      const { runCommand } = await import("./run-command.js");
+      try {
+        const { exitCode } = await runCommand({
+          task,
+          ...(opts.spec !== undefined ? { spec: opts.spec } : {}),
+          ...(opts.gate !== undefined ? { gate: opts.gate } : {}),
+          ...(opts.auto !== undefined ? { auto: opts.auto } : {}),
+          ...(opts.model !== undefined ? { model: opts.model } : {}),
+          ...(opts.config !== undefined ? { config: opts.config } : {}),
+          ...(opts.dryRun !== undefined ? { dryRun: opts.dryRun } : {}),
+        });
+        process.exitCode = exitCode;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write(`devloop run failed: ${message}\n`);
+        process.exitCode = EXIT_HARD_ERROR;
+      }
     });
 
   program
