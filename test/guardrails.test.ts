@@ -137,4 +137,11 @@ describe("mergeAutonomy — tighten only", () => {
   it("triage auto ratified by --auto stays auto", () => {
     expect(mergeAutonomy({ triage: "auto", forceGate: false, acceptAuto: true })).toBe("auto");
   });
+
+  it("a protected-path guardrail hit forces the gate even when triage said auto and --auto was passed", () => {
+    const hit = evaluateGuardrails(diff({ changedFiles: ["src/auth/session.ts"] }), guardrails);
+    expect(mergeAutonomy({ triage: "auto", forceGate: hit.gate, acceptAuto: true })).toBe(
+      "human_gate",
+    );
+  });
 });
