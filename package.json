@@ -1,0 +1,36 @@
+{
+  "name": "devloop",
+  "version": "0.1.0",
+  "description": "A scripted agentic dev loop: intake -> triage -> dev agent -> checks -> independent review -> PR",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "devloop": "./bin/devloop.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.8",
+    "@ai-sdk/google": "^4.0.8",
+    "@ai-sdk/openai": "^4.0.8",
+    "@clack/prompts": "^1.7.0",
+    "ai": "^7.0.16",
+    "commander": "^15.0.0",
+    "execa": "^9.6.1",
+    "picomatch": "^4.0.5",
+    "strip-json-comments": "^5.0.3",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.0",
+    "@types/picomatch": "^4.0.3",
+    "tsx": "^4.23.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.10"
+  }
+}
