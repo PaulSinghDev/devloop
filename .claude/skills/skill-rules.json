@@ -1,0 +1,298 @@
+{
+  "version": "1.0",
+  "description": "Skill activation triggers for Claude Code. Controls when skills automatically suggest or block actions.",
+  "skills": {
+    "skill-developer": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Meta-skill for creating and managing Claude Code skills",
+      "promptTriggers": {
+        "keywords": [
+          "skill system",
+          "create skill",
+          "add skill",
+          "skill triggers",
+          "skill rules",
+          "hook system",
+          "skill development",
+          "skill-rules.json",
+          "skill",
+          "skills"
+        ],
+        "intentPatterns": [
+          "(how do|how does|explain).*?skill",
+          "(create|add|modify|build).*?skill",
+          "skill.*?(work|trigger|activate|system)"
+        ]
+      }
+    },
+    "orchestrate": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Autonomous end-to-end coding workflow: triage, dev agent, review agent, draft PR",
+      "promptTriggers": {
+        "keywords": [
+          "orchestrate",
+          "orchestrator",
+          "/orchestrate",
+          "autonomous",
+          "hands-off",
+          "hands off",
+          "end to end",
+          "end-to-end",
+          "agent workflow",
+          "dev agent",
+          "review agent"
+        ],
+        "intentPatterns": [
+          "(orchestrate|automate).*?(task|feature|fix|change)",
+          "(run|use).*?(agents?|workflow).*?(build|implement|fix)",
+          "(handle|do|build).*?(end.to.end|autonomously|hands.off)"
+        ]
+      }
+    },
+    "frontend-dev-guidelines": {
+      "type": "guardrail",
+      "enforcement": "block",
+      "priority": "high",
+      "description": "React/TypeScript best practices with @journey-further/salient-ui components and Tailwind CSS",
+      "promptTriggers": {
+        "keywords": [
+          "component",
+          "react component",
+          "UI",
+          "ui",
+          "interface",
+          "page",
+          "modal",
+          "dialog",
+          "form",
+          "styling",
+          "frontend",
+          "React",
+          "salient-ui",
+          "salient ui",
+          "tailwind",
+          "Tailwind CSS",
+          "cn(",
+          "utility classes"
+        ],
+        "intentPatterns": [
+          "(create|add|make|build|update|modify|edit).*?(component|UI|page|modal|dialog|form)",
+          "(how to|best practice).*?(component|react)",
+          "(style|design|layout).*?(component|UI)",
+          "(use|install|add).*?(salient-ui|salient ui|tailwind)",
+          "(create|build).*?UI.*?component"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "apps/web/app/**/*.tsx",
+          "apps/web/app/**/*.ts",
+          "apps/web/components/**/*.tsx",
+          "apps/web/components/**/*.ts",
+          "apps/web/features/**/*.tsx",
+          "apps/web/features/**/*.ts"
+        ],
+        "pathExclusions": [
+          "**/*.test.tsx",
+          "**/*.test.ts",
+          "**/*.spec.tsx",
+          "**/*.spec.ts",
+          "**/*.styles.ts",
+          "**/vite.config.ts",
+          "**/tsconfig.json"
+        ],
+        "contentPatterns": [
+          "@journey-further/salient-ui",
+          "from '@journey-further/salient-ui",
+          "salient-ui",
+          "cn\\(",
+          "className="
+        ]
+      },
+      "blockMessage": "⚠️ BLOCKED - Frontend Best Practices Required\n\n📋 REQUIRED ACTION:\n1. Use Skill tool: 'frontend-dev-guidelines'\n2. Review @journey-further/salient-ui component patterns and Tailwind CSS\n3. Check React/TypeScript best practices\n4. Use proper styling patterns with utility classes\n5. Then retry this edit\n\nReason: Enforce salient-ui/Tailwind patterns and React best practices\nFile: {file_path}\n\n💡 TIP: Add '// @skip-validation' comment to skip future checks",
+      "skipConditions": {
+        "sessionSkillUsed": true,
+        "fileMarkers": ["@skip-validation"],
+        "envOverride": "SKIP_FRONTEND_GUIDELINES"
+      }
+    },
+    "test-driven-development": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "TDD workflow guidance - write tests before implementation",
+      "promptTriggers": {
+        "keywords": [
+          "TDD",
+          "test driven",
+          "test-driven",
+          "write tests",
+          "add tests",
+          "unit test",
+          "e2e test",
+          "integration test",
+          "test first",
+          "vitest",
+          "playwright",
+          "jest"
+        ],
+        "intentPatterns": [
+          "(implement|create|add|build).*?(feature|function|component|endpoint)",
+          "(write|create|add).*?test",
+          "(test|verify).*?(function|component|feature)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "**/*.test.ts",
+          "**/*.test.tsx",
+          "**/*.spec.ts",
+          "**/*.spec.tsx",
+          "**/tests/**/*.ts",
+          "**/e2e/**/*.ts"
+        ],
+        "contentPatterns": ["describe\\(", "it\\(", "test\\(", "expect\\(", "vitest", "playwright"]
+      }
+    },
+    "api-developer": {
+      "type": "guardrail",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "API route development with consistent error handling, response shapes, validation, and file organization",
+      "promptTriggers": {
+        "keywords": [
+          "API route",
+          "api route",
+          "endpoint",
+          "route handler",
+          "api handler",
+          "API endpoint",
+          "api endpoint",
+          "withErrorHandler",
+          "ApiError",
+          "apiSuccess",
+          "apiCreated",
+          "requireAuth",
+          "validateBody",
+          "validateQuery",
+          "route.ts"
+        ],
+        "intentPatterns": [
+          "(create|add|build|make|update|modify).*?(API|api|endpoint|route|handler)",
+          "(how to|best practice).*?(API|api|endpoint|route)",
+          "(error handling|validation).*?(API|api|route|handler)",
+          "(authenticate|auth).*?(route|endpoint|handler|API|api)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "apps/web/app/api/**/*.ts",
+          "apps/web/lib/api/**/*.ts",
+          "apps/web/lib/validations/**/*.ts"
+        ],
+        "pathExclusions": ["**/*.test.ts", "**/*.spec.ts"],
+        "contentPatterns": [
+          "withErrorHandler",
+          "ApiError",
+          "ApiErrorCode",
+          "apiSuccess",
+          "apiCreated",
+          "apiNoContent",
+          "requireAuth",
+          "validateBody",
+          "validateQuery",
+          "from '@/lib/api/"
+        ]
+      }
+    },
+    "start-task": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Start new coding tasks with proper branch setup",
+      "promptTriggers": {
+        "keywords": [
+          "start task",
+          "new feature",
+          "implement",
+          "build feature",
+          "add feature",
+          "create feature",
+          "fix bug",
+          "start coding",
+          "begin work",
+          "start working"
+        ],
+        "intentPatterns": [
+          "(start|begin).*?(task|feature|work|coding|implementation)",
+          "(implement|create|build|add).*?(feature|functionality|component|page|endpoint)",
+          "(fix|resolve).*?(bug|issue|problem)",
+          "let's (start|begin|work on)"
+        ]
+      }
+    },
+    "nielsen-share-of-voice": {
+      "type": "domain",
+      "enforcement": "suggest",
+      "priority": "high",
+      "description": "Nielsen Share of Voice pipeline and competitor-group account config (multi-group membership + single primary)",
+      "promptTriggers": {
+        "keywords": [
+          "nielsen",
+          "share of voice",
+          "SoV",
+          "sov",
+          "competitor group",
+          "competitor groups",
+          "competitorGroupIds",
+          "primaryCompetitorGroupId",
+          "presence-sov",
+          "advertiser match"
+        ],
+        "intentPatterns": [
+          "(share of voice|sov).*?(nielsen|competitor|group|denominator|roster)",
+          "(competitor group|nielsen).*?(config|membership|primary|account|roster)",
+          "(calculate|compute|change|update|fix).*?(share of voice|sov)"
+        ]
+      },
+      "fileTriggers": {
+        "pathPatterns": [
+          "packages/nielsen/**/*.ts",
+          "apps/consumer/src/handlers/nielsen-webhook-handler.ts",
+          "apps/web/features/accounts/components/nielsen-*.tsx",
+          "apps/web/actions/nielsen-competitor-group-actions.ts"
+        ],
+        "pathExclusions": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts"],
+        "contentPatterns": [
+          "competitorGroupIds",
+          "primaryCompetitorGroupId",
+          "calculateShareOfVoice",
+          "presence-sov",
+          "rds\\.nielsen"
+        ]
+      }
+    }
+  },
+  "notes": {
+    "enforcement_types": {
+      "suggest": "Skill suggestion appears but doesn't block execution",
+      "block": "Requires skill to be used before proceeding (guardrail)",
+      "warn": "Shows warning but allows proceeding"
+    },
+    "priority_levels": {
+      "critical": "Highest - Always trigger when matched",
+      "high": "Important - Trigger for most matches",
+      "medium": "Moderate - Trigger for clear matches",
+      "low": "Optional - Trigger only for explicit matches"
+    },
+    "customization": {
+      "pathPatterns": "Adjust to match your project structure (blog-api, auth-service, etc.)",
+      "keywords": "Add domain-specific terms relevant to your project",
+      "intentPatterns": "Use regex for flexible user intent matching"
+    }
+  }
+}
