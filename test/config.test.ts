@@ -31,7 +31,11 @@ describe("loadConfig", () => {
     const config = loadConfig(file);
     expect(config.baseBranch).toBe("main");
     expect(config.branchPrefix).toBe("agent/");
-    expect(config.models.intake).toBe("anthropic:claude-sonnet-4-6");
+    expect(config.models.intake).toBe("claude-cli:claude-sonnet-4-6");
+    expect(config.models.triage).toBe("claude-cli:claude-opus-4-8");
+    expect(config.models.review).toBe("claude-cli:claude-opus-4-8");
+    expect(config.models.devDefault).toBe("claude-sonnet-4-6");
+    expect(config.models.devEscalation).toBe("claude-opus-4-8");
     expect(config.claude.maxBudgetUsd).toBe(5);
     expect(config.checks).toHaveLength(3);
     expect(config.guardrails.dependencyChangesRequireGate).toBe(true);
@@ -62,6 +66,9 @@ describe("DEFAULT_CONFIG_JSONC", () => {
   it("round-trips through the loader's parse path", () => {
     const config = parseConfig(DEFAULT_CONFIG_JSONC, "default");
     expect(config.baseBranch).toBe("main");
+    expect(config.models.intake).toBe("claude-cli:claude-sonnet-4-6");
+    expect(config.models.triage).toBe("claude-cli:claude-opus-4-8");
+    expect(config.models.review).toBe("claude-cli:claude-opus-4-8");
     expect(config.models.devEscalation).toBe("claude-opus-4-8");
     expect(config.claude.maxBudgetUsd).toBe(5);
     expect(config.guardrails.protectedPaths).toContain("**/auth/**");

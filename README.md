@@ -31,7 +31,8 @@ output concatenated into a shell command.
 # 1. Install the prerequisites (see Auth model below):
 #    - Claude Code CLI, authenticated (`claude`)
 #    - GitHub CLI, authenticated (`gh auth login`)
-#    - Provider API keys in your environment (for the judgment slots)
+#    - No API key needed by default — judgment slots use your Claude Code login.
+#      (A provider API key is only needed if you point a slot at anthropic:/openai:/google:.)
 
 # 2. In the target repo, write a default config and gitignore .devloop/:
 devloop init
@@ -48,18 +49,32 @@ devloop run "Try the pipeline" --dry-run
 
 ## Auth model
 
-devloop uses **two distinct authentication paths** — this is deliberate:
+**By default devloop needs no API key at all.** Both the dev executor and the
+judgment slots run through your local Claude Code login:
 
 - **The dev executor authenticates itself.** The coding agent is the headless
   Claude Code CLI, which uses **its own login** (`claude` — subscription or API,
   whatever you have configured). devloop does not pass it a key.
-- **The judgment slots need provider API keys in your environment.** Intake,
-  triage, and review call providers directly through the AI SDK, so the relevant
-  key must be present in the environment for whichever provider your model
-  strings name:
+- **The judgment slots default to `claude-cli:*`.** Intake, triage, and review
+  (and the commit-message call) default to model strings like
+  `claude-cli:claude-opus-4-8`, which run `claude -p` through the **same Claude
+  Code login** — subscription auth, **no API key**. As a bonus, the CLI reports
+  `total_cost_usd`, so these judgment calls are **priced in real dollars** in the
+  run totals.
+- **Provider API keys are only needed if you swap a slot to the AI SDK.** Point a
+  slot at `anthropic:`/`openai:`/`google:` (a one-line config change) and that
+  provider's key must be present in the environment:
   - `ANTHROPIC_API_KEY` for `anthropic:*`
   - `OPENAI_API_KEY` for `openai:*`
   - `GOOGLE_GENERATIVE_AI_API_KEY` for `google:*`
+
+> **Note — do not pass `--bare` to the CLI.** devloop never does, and neither
+> should you when reasoning about it: `--bare` skips the keychain read that
+> subscription auth depends on, so a `claude-cli:*` call would fail with
+> "Not logged in · Please run /login". The judgment calls also run with
+> `--setting-sources ""` and `--tools ""` so they load none of the target repo's
+> settings or tools — a judgment call is pure generation and stays independent of
+> the code it is judging.
 
 `--dry-run` needs **none** of the above: no keys, no `claude`/`gh` binaries, and
 no network.
@@ -90,17 +105,22 @@ so a `{}` config is valid.
   (`<prefix><kebab-slug>-<shortid>`).
 - **`models`** — the model for each slot:
   - `intake`, `triage`, `review` are **provider-agnostic** `"provider:modelId"`
-    strings (e.g. `"anthropic:claude-opus-4-8"`, `"openai:gpt-5"`,
-    `"google:gemini-2.5-pro"`).
+    strings. They **default to `claude-cli:*`** (e.g.
+    `"claude-cli:claude-opus-4-8"`), which runs the judgment call through your
+    local Claude Code login — **subscription auth, no API key** — and prices it in
+    real dollars. You can also point them at the AI SDK:
+    `"anthropic:claude-opus-4-8"`, `"openai:gpt-5"`, `"google:gemini-2.5-pro"`
+    (those need the provider's env key).
   - `devDefault` / `devEscalation` are raw Claude Code model ids for the executor.
     On the first failed *review*, the loop escalates the dev model from
     `devDefault` to `devEscalation` exactly once.
-  - **Swapping providers is a one-line change**, e.g. move review from Anthropic
-    to OpenAI by editing one string:
+  - **Swapping is a one-line change per slot**, e.g. move review from the
+    subscription CLI to OpenAI by editing one string:
     ```jsonc
-    "review": "openai:gpt-5"   // was "anthropic:claude-opus-4-8"
+    "review": "openai:gpt-5"   // was "claude-cli:claude-opus-4-8"
     ```
-    (Ensure the matching provider key is in your environment.)
+    (When you swap to `anthropic:`/`openai:`/`google:`, ensure the matching
+    provider key is in your environment.)
 - **`checks`** — an ordered list of `{ name, cmd }` deterministic checks run after
   each dev iteration (e.g. typecheck, lint, test). Any failure blocks the review.
 - **`guardrails`** — `protectedPaths` (globs), `maxDiffLines`, `maxDiffChars`,
@@ -163,16 +183,28 @@ session rather than starting cold.
 
 The **dev-run cost is summed in USD** by the loop (the executor reports
 `total_cost_usd` per run) and printed on every terminal path after the loop —
-shipped, escalated, gate-declined, or ship-failed:
+shipped, escalated, gate-declined, or ship-failed.
+
+**Judgment calls are priced too when they run via `claude-cli:*` (the default).**
+The CLI reports `total_cost_usd`, so intake/triage/review and the commit-message
+call become real dollars: intake + triage spend counts against the loop budget,
+and review + commit-message spend is added to the final total. The cost line then
+shows the grand total with a breakdown:
+
+```
+Total cost: $1.77 (dev $1.42 + judgment $0.35)
+```
+
+`result.json` carries both the grand total (`costUsd`) and the judgment portion
+(`judgmentCostUsd`).
+
+If you swap a slot to an **AI SDK** provider (`anthropic:`/`openai:`/`google:`),
+that call reports **token usage but no price** — it is logged to `events.jsonl` as
+a `judgment_usage` event and the historical unpriced caveat is kept for it:
 
 ```
 Total dev cost: $1.42 (judgment-call token usage is recorded, unpriced, in events.jsonl)
 ```
-
-The **judgment slots** (intake/triage/review) report **token usage**, which is
-logged to `events.jsonl` as `judgment_usage` events. **v1 does not price those
-tokens** — the usage numbers are recorded so you can price them yourself, but they
-are not converted to a dollar figure or added to the total.
 
 ## ⚠️ Security warning — the dev agent runs real shell in your repo
 

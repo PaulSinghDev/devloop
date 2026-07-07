@@ -1,4 +1,5 @@
 import { generateText as aiGenerateText, type LanguageModelUsage } from "ai";
+import { CLAUDE_CLI_PREFIX, generateTextViaClaudeCli } from "./claude-cli.js";
 import { resolveModel } from "./registry.js";
 
 /**
@@ -25,6 +26,12 @@ export interface GenerateTextResult {
   text: string;
   /** Token usage as reported by the provider, when available. */
   usage?: LanguageModelUsage;
+  /**
+   * Real dollar cost of the call, when the provider reports one. The AI SDK path
+   * leaves this undefined (v1 does not price its tokens); the `claude-cli:` path
+   * populates it from the CLI's `total_cost_usd`.
+   */
+  costUsd?: number;
 }
 
 /**
@@ -35,14 +42,20 @@ export interface GenerateTextResult {
 export type GenerateTextFn = (args: GenerateTextArgs) => Promise<GenerateTextResult>;
 
 /**
- * The default {@link GenerateTextFn}: resolve the model and call the AI SDK's
- * `generateText`. Kept separate from `generateStructured` because the commit
- * message is prose, not a schema-bound object.
+ * The default {@link GenerateTextFn}. `claude-cli:*` specs route through the local
+ * Claude Code CLI on subscription auth (priced, no API key); every other prefix
+ * resolves to an AI SDK model and calls `generateText`. Kept separate from
+ * `generateStructured` because the commit message is prose, not a schema-bound
+ * object.
  *
  * @param args - Model spec, optional system prompt, and user prompt.
- * @returns The generated text and the provider-reported token usage.
+ * @returns The generated text, the provider-reported token usage, and (via
+ *   `claude-cli:`) the real dollar cost.
  */
 export const generateText: GenerateTextFn = async (args) => {
+  if (args.modelSpec.startsWith(CLAUDE_CLI_PREFIX)) {
+    return generateTextViaClaudeCli(args);
+  }
   const model = resolveModel(args.modelSpec);
   const result = await aiGenerateText({
     model,

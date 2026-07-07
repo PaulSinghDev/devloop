@@ -26,6 +26,13 @@ export interface GenerateResult<T> {
   object: T;
   /** Token usage as reported by the provider. */
   usage: LanguageModelUsage;
+  /**
+   * Real dollar cost of the call, when the provider reports one. The AI SDK path
+   * leaves this undefined (v1 does not price its tokens); the `claude-cli:` path
+   * populates it from the CLI's `total_cost_usd`. Optional so it is backward
+   * compatible with every existing call site.
+   */
+  costUsd?: number;
 }
 
 /**

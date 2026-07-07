@@ -2,9 +2,10 @@
 
 A hands-on, end-to-end check that devloop actually ships a PR and that its
 safety mechanisms engage. This is a **live** test: it uses real Claude Code, real
-`gh`, real provider API calls, and a real remote. Run it against a **scratch
-repository you do not care about** — never a repo with secrets or production
-credentials (see the security warning in the README).
+`gh`, and a real remote. By default it needs **no provider API key** — the
+judgment slots run through your Claude Code login (`claude-cli:*`). Run it against
+a **scratch repository you do not care about** — never a repo with secrets or
+production credentials (see the security warning in the README).
 
 Every step lists what to do and what you should observe. Times/costs are small
 but non-zero.
@@ -12,12 +13,9 @@ but non-zero.
 ## 0. Prerequisites
 
 - **Claude Code** installed and authenticated: `claude --version` works and you
-  have run `claude` at least once to log in.
+  have run `claude` at least once to log in. This login powers **both** the dev
+  executor and the default `claude-cli:*` judgment slots — **no API key required.**
 - **GitHub CLI** authenticated: `gh auth login` completed; `gh auth status` is green.
-- **A provider API key** in your environment for the models in your config, e.g.:
-  ```sh
-  export ANTHROPIC_API_KEY=sk-ant-...
-  ```
 - **A scratch repo with a remote and basic checks.** For example:
   ```sh
   gh repo create my-devloop-scratch --private --clone
@@ -124,10 +122,37 @@ devloop run "Add any small change to README"
 
 ## 5. Probe: the cost line always prints
 
-Across steps 1–4, confirm every run prints a final
-`Total dev cost: $X.XX (...)` line — on the shipped path, the escalated path, and
-the declined-gate path. Judgment token usage is visible as `judgment_usage`
-entries in `events.jsonl` (unpriced in v1).
+Across steps 1–4, confirm every run prints a final cost line — on the shipped
+path, the escalated path, and the declined-gate path. With the default
+`claude-cli:*` judgment slots this is priced, e.g.
+`Total cost: $1.77 (dev $1.42 + judgment $0.35)`, and `result.json` carries both
+`costUsd` and `judgmentCostUsd`. Judgment token usage is also visible as
+`judgment_usage` entries in `events.jsonl`.
+
+## 6. Optional: swap a slot to an AI SDK provider (needs a key)
+
+To exercise the AI SDK path, point one judgment slot at a direct provider and
+supply its key. Edit `devloop.config.json`:
+
+```jsonc
+"review": "anthropic:claude-opus-4-8"   // was "claude-cli:claude-opus-4-8"
+```
+
+Then export the matching key and run any task:
+
+```sh
+export ANTHROPIC_API_KEY=sk-ant-...
+devloop run "Add any small change to README"
+```
+
+**Expect:**
+- The run still completes, but the `review` call now goes through the AI SDK.
+- Because AI SDK usage is **not priced**, the cost line keeps the unpriced caveat
+  for that portion, e.g.
+  `Total dev cost: $1.42 (... judgment-call token usage ... unpriced ...)`.
+- Without the key set, the run fails at the review step with a provider auth
+  error — proof the key is only needed for the non-`claude-cli:` slot. Restore the
+  slot to `claude-cli:*` when done.
 
 ## Expected artifacts checklist
 

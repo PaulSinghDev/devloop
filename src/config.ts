@@ -17,11 +17,16 @@ export type CheckConfig = z.infer<typeof CheckConfig>;
  * Model identifiers. `intake`/`triage`/`review` are provider-agnostic
  * `provider:model` strings used for the judgment calls; `devDefault`/
  * `devEscalation` are raw Claude Code model ids for the dev executor.
+ *
+ * Judgment slots default to `claude-cli:*`, which runs the call through the local
+ * Claude Code login (subscription auth, no API key) and prices it in dollars.
+ * Point a slot at `anthropic:`/`openai:`/`google:` to route it through the AI SDK
+ * instead (needs that provider's env key) — a one-line swap.
  */
 export const ModelsConfig = z.object({
-  intake: z.string().default("anthropic:claude-sonnet-4-6"),
-  triage: z.string().default("anthropic:claude-opus-4-8"),
-  review: z.string().default("anthropic:claude-opus-4-8"),
+  intake: z.string().default("claude-cli:claude-sonnet-4-6"),
+  triage: z.string().default("claude-cli:claude-opus-4-8"),
+  review: z.string().default("claude-cli:claude-opus-4-8"),
   devDefault: z.string().default("claude-sonnet-4-6"),
   devEscalation: z.string().default("claude-opus-4-8"),
 });
@@ -94,12 +99,17 @@ export const DEFAULT_CONFIG_JSONC = `{
   "branchPrefix": "agent/",
 
   // Models for the four LLM judgment slots plus the dev executor.
-  // intake/triage/review are provider-agnostic "provider:model" strings.
+  // intake/triage/review are provider-agnostic "provider:model" strings:
+  //   - "claude-cli:*" runs the call through your local Claude Code login
+  //     (subscription auth, NO API key) and prices it in real dollars.
+  //   - "anthropic:*" / "openai:*" / "google:*" route through the AI SDK and
+  //     need that provider's API key in your environment.
+  // Swapping between them is a one-line change per slot.
   // devDefault/devEscalation are raw Claude Code model ids for the executor.
   "models": {
-    "intake": "anthropic:claude-sonnet-4-6",
-    "triage": "anthropic:claude-opus-4-8",
-    "review": "anthropic:claude-opus-4-8",
+    "intake": "claude-cli:claude-sonnet-4-6",
+    "triage": "claude-cli:claude-opus-4-8",
+    "review": "claude-cli:claude-opus-4-8",
     "devDefault": "claude-sonnet-4-6",
     "devEscalation": "claude-opus-4-8"
   },

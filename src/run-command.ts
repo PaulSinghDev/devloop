@@ -323,12 +323,41 @@ function withDryRunDeps(deps: RunCommandDeps): RunCommandDeps {
   };
 }
 
-/** Print the cost line. Emitted on every terminal path after the loop runs. */
-function printCost(write: (text: string) => void, totalCostUsd: number): void {
-  write(
-    `Total dev cost: $${totalCostUsd.toFixed(2)} ` +
-      "(judgment-call token usage is recorded, unpriced, in events.jsonl)\n",
-  );
+/** The three quantities the cost line and result.json cost fields are built from. */
+interface CostBreakdown {
+  /** Dev-executor spend only (the loop total minus the pre-loop judgment seed). */
+  devCostUsd: number;
+  /** Priced judgment spend (every `claude-cli:*` call reporting real dollars). */
+  judgmentCostUsd: number;
+  /** True iff any judgment call reported token usage but no dollar price (AI SDK). */
+  hasUnpricedJudgment: boolean;
+}
+
+/**
+ * Print the cost line. Emitted on every terminal path after the loop runs.
+ *
+ * When any judgment call was priced (a `claude-cli:*` slot reporting real
+ * dollars), the line shows the grand total with a dev + judgment breakdown. When
+ * every judgment call went through the AI SDK (token usage but no price), the
+ * historical "unpriced tokens" caveat is kept instead.
+ */
+function printCost(write: (text: string) => void, cost: CostBreakdown): void {
+  const { devCostUsd, judgmentCostUsd, hasUnpricedJudgment } = cost;
+  if (judgmentCostUsd > 0) {
+    const total = devCostUsd + judgmentCostUsd;
+    const caveat = hasUnpricedJudgment
+      ? " (some judgment-call token usage is recorded, unpriced, in events.jsonl)"
+      : "";
+    write(
+      `Total cost: $${total.toFixed(2)} ` +
+        `(dev $${devCostUsd.toFixed(2)} + judgment $${judgmentCostUsd.toFixed(2)})${caveat}\n`,
+    );
+    return;
+  }
+  const caveat = hasUnpricedJudgment
+    ? " (judgment-call token usage is recorded, unpriced, in events.jsonl)"
+    : "";
+  write(`Total dev cost: $${devCostUsd.toFixed(2)}${caveat}\n`);
 }
 
 /**
@@ -373,18 +402,36 @@ export async function runCommand(
     return { exitCode: EXIT_HARD_ERROR };
   }
 
-  // Usage tap: judgment-call token usage is logged (unpriced in v1). Calls made
-  // before the run log exists (intake/triage) are buffered and flushed on create.
+  // Usage tap: judgment-call token usage is logged and, when the provider prices
+  // the call (the `claude-cli:*` path reports `total_cost_usd`), its dollar cost
+  // is accumulated. Calls made before the run log exists (intake/triage) are
+  // buffered and flushed on create. `judgmentCostUsd` accrues ALL priced judgment
+  // spend (intake + triage + review + commit-message); `extraCostUsd` is snapshot
+  // just before the loop so intake+triage feed the loop budget, and the remainder
+  // (review + commit) lands in the final printed/recorded total.
   const usageBuffer: Array<{ step: string; modelSpec: string; usage: unknown }> = [];
   let runLog: RunLogSurface | undefined;
+  let judgmentCostUsd = 0;
+  let hasUnpricedJudgment = false;
   const logUsage = (step: string, modelSpec: string, usage: unknown): void => {
     const payload = { step, modelSpec, usage };
     if (runLog) runLog.event("judgment_usage", payload);
     else usageBuffer.push(payload);
   };
+  const recordCost = (costUsd: number | undefined, hadUsage: boolean): void => {
+    if (typeof costUsd === "number") judgmentCostUsd += costUsd;
+    else if (hadUsage) hasUnpricedJudgment = true;
+  };
   const tappedGenerate: GenerateFn = async (args) => {
     const result = await d.generate(args);
     logUsage("generate", args.modelSpec, result.usage);
+    recordCost(result.costUsd, result.usage !== undefined);
+    return result;
+  };
+  const tappedGenerateText: GenerateTextFn = async (args) => {
+    const result = await d.generateText(args);
+    logUsage("generateText", args.modelSpec, result.usage);
+    recordCost(result.costUsd, result.usage !== undefined);
     return result;
   };
 
@@ -464,6 +511,10 @@ export async function runCommand(
     computeDiff: d.computeDiff,
   };
 
+  // Snapshot the judgment spend accrued so far (intake + triage): it seeds the
+  // loop's running total and counts against the budget.
+  const extraCostUsd = judgmentCostUsd;
+
   let outcome: LoopOutcome;
   try {
     outcome = await d.runLoop({
@@ -477,25 +528,35 @@ export async function runCommand(
       devModel,
       runLog,
       deps: loopDeps,
+      extraCostUsd,
     });
   } catch (error) {
     writeErr(`The dev loop failed unexpectedly: ${messageOf(error)}\n`);
     runLog.event("loop_error", { message: messageOf(error) });
-    printCost(write, 0);
+    printCost(write, { devCostUsd: 0, judgmentCostUsd, hasUnpricedJudgment });
     return { exitCode: EXIT_HARD_ERROR };
   }
 
+  // Dev-executor spend is the loop total minus the intake+triage seed. Judgment
+  // cost keeps growing (review during the loop, commit-message after), so the
+  // breakdown is built fresh at each print/write site.
   const totalCostUsd = outcome.totalCostUsd;
+  const devCostUsd = totalCostUsd - extraCostUsd;
+  const costLine = (): CostBreakdown => ({ devCostUsd, judgmentCostUsd, hasUnpricedJudgment });
+  const costFields = (): { costUsd: number; judgmentCostUsd: number } => ({
+    costUsd: devCostUsd + judgmentCostUsd,
+    judgmentCostUsd,
+  });
 
   // 7a. Escalated.
   if (outcome.status === "escalated") {
     const reason = outcome.escalationReason ?? "escalated without a stated reason";
     runLog.event("outcome_escalated", { reason });
-    runLog.writeResult({ status: "escalated", reason, costUsd: totalCostUsd, runDir: runLog.dir, branch });
+    runLog.writeResult({ status: "escalated", reason, ...costFields(), runDir: runLog.dir, branch });
     write(`Escalated: ${reason}\n`);
     write(`Handoff: ${path.join(runLog.dir, "HANDOFF.md")}\n`);
     write(`Branch \`${branch}\` and run artifacts are preserved for inspection.\n`);
-    printCost(write, totalCostUsd);
+    printCost(write, costLine());
     return { exitCode: EXIT_ESCALATED };
   }
 
@@ -519,15 +580,15 @@ export async function runCommand(
           spec,
           branch,
           runDir: runLog.dir,
-          totalCostUsd,
+          totalCostUsd: devCostUsd + judgmentCostUsd,
           gateReasons: outcome.gateReasons,
           verdict,
         }),
       );
-      runLog.writeResult({ status: "gate_declined", costUsd: totalCostUsd, runDir: runLog.dir, branch });
+      runLog.writeResult({ status: "gate_declined", ...costFields(), runDir: runLog.dir, branch });
       write("Human gate declined — nothing was shipped.\n");
       write(`Branch \`${branch}\` and run artifacts are preserved.\n`);
-      printCost(write, totalCostUsd);
+      printCost(write, costLine());
       return { exitCode: EXIT_ESCALATED };
     }
     runLog.event("gate_accepted", {});
@@ -539,7 +600,7 @@ export async function runCommand(
     diffStat,
     title: spec.title,
     modelSpec: config.models.review,
-    generateText: d.generateText,
+    generateText: tappedGenerateText,
     logEvent: (name, data) => runLog.event(name, data),
   });
   const fullMessage = commit.body.length > 0 ? `${commit.title}\n\n${commit.body}` : commit.title;
@@ -554,9 +615,9 @@ export async function runCommand(
     write(`[dry-run] would run: git push -u origin ${branch}\n`);
     write(`[dry-run] would run: gh pr create --title ${JSON.stringify(commit.title)} --base ${config.baseBranch}\n`);
     runLog.event("dry_run_shipped", { branch });
-    runLog.writeResult({ status: "dry-run-shipped", costUsd: totalCostUsd, runDir: runLog.dir, branch });
+    runLog.writeResult({ status: "dry-run-shipped", ...costFields(), runDir: runLog.dir, branch });
     write("[dry-run] no push or pull request was performed.\n");
-    printCost(write, totalCostUsd);
+    printCost(write, costLine());
     write(`Cleanup when done: git checkout ${config.baseBranch} && git branch -D ${branch}\n`);
     return { exitCode: EXIT_SHIPPED };
   }
@@ -569,8 +630,8 @@ export async function runCommand(
     writeErr(`Push failed: ${messageOf(error)}\n`);
     writeErr(`Run this manually (NOT run automatically):\n  ${manual}\n`);
     runLog.event("ship_failed", { stage: "push", message: messageOf(error) });
-    runLog.writeResult({ status: "ship_failed", stage: "push", costUsd: totalCostUsd, runDir: runLog.dir, branch });
-    printCost(write, totalCostUsd);
+    runLog.writeResult({ status: "ship_failed", stage: "push", ...costFields(), runDir: runLog.dir, branch });
+    printCost(write, costLine());
     return { exitCode: EXIT_HARD_ERROR };
   }
 
@@ -585,14 +646,14 @@ export async function runCommand(
     writeErr(`Opening the pull request failed: ${messageOf(error)}\n`);
     writeErr(`Run this manually (NOT run automatically):\n  ${manual}\n`);
     runLog.event("ship_failed", { stage: "pr", message: messageOf(error) });
-    runLog.writeResult({ status: "ship_failed", stage: "pr", costUsd: totalCostUsd, runDir: runLog.dir, branch });
-    printCost(write, totalCostUsd);
+    runLog.writeResult({ status: "ship_failed", stage: "pr", ...costFields(), runDir: runLog.dir, branch });
+    printCost(write, costLine());
     return { exitCode: EXIT_HARD_ERROR };
   }
 
   runLog.event("shipped", { prUrl });
-  runLog.writeResult({ status: "shipped", prUrl, costUsd: totalCostUsd, runDir: runLog.dir, branch });
+  runLog.writeResult({ status: "shipped", prUrl, ...costFields(), runDir: runLog.dir, branch });
   write(`Shipped: ${prUrl}\n`);
-  printCost(write, totalCostUsd);
+  printCost(write, costLine());
   return { exitCode: EXIT_SHIPPED };
 }

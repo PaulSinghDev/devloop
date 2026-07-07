@@ -1,12 +1,14 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { LanguageModelUsage } from "ai";
 import { execa } from "execa";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { runInit } from "../src/cli.js";
 import { CONFIG_FILENAME, Config } from "../src/config.js";
 import type { GenerateFn } from "../src/llm/types.js";
-import { runLoop as realRunLoop, type LoopOutcome } from "../src/pipeline/loop.js";
+import { runLoop as realRunLoop, type LoopOutcome, type RunLoopArgs } from "../src/pipeline/loop.js";
 import { PullRequestError } from "../src/ship/pr.js";
 import {
   defaultDeps,
@@ -267,6 +269,77 @@ describe("runCommand (injected deps)", () => {
     expect(exitCode).toBe(1);
     expect(h.pushCalls).toHaveLength(0);
     expect(h.stdout.join("")).toContain("cancelled");
+  });
+});
+
+describe("runCommand judgment-cost accounting (claude-cli-style priced generate)", () => {
+  const fakeUsage: LanguageModelUsage = {
+    inputTokens: 1,
+    outputTokens: 1,
+    totalTokens: 2,
+    inputTokenDetails: { noCacheTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    outputTokenDetails: { textTokens: 1, reasoningTokens: 0 },
+  };
+
+  it("feeds intake+triage into the loop budget and adds review+commit to the final total", async () => {
+    // Every judgment structured call is priced at $0.10; the commit-message text
+    // call at $0.05. Intake + triage (before the loop) must seed extraCostUsd;
+    // review (in the loop) + commit (after) must land in the final total.
+    const pricedGenerate: GenerateFn = async () => ({
+      object: {} as never,
+      usage: fakeUsage,
+      costUsd: 0.1,
+    });
+
+    let capturedExtra: number | undefined;
+
+    const h = makeHarness({
+      generate: pricedGenerate,
+      // intake/triage/review each actually call the injected generate so the tap
+      // accumulates real cost.
+      runIntake: async (_task, opts) => {
+        await opts.generate?.({ modelSpec: opts.modelSpec, schema: z.object({}), prompt: "x" });
+        return sampleSpec;
+      },
+      runTriage: async (_spec, opts) => {
+        await opts.generate?.({ modelSpec: opts.modelSpec, schema: z.object({}), prompt: "x" });
+        return samplePlan;
+      },
+      runReview: async (args) => {
+        await args.generate?.({ modelSpec: args.modelSpec, schema: z.object({}), prompt: "x" });
+        return passingVerdict();
+      },
+      // Real loop so extraCostUsd is applied and review is invoked; capture the
+      // seed it received.
+      runLoop: async (args: RunLoopArgs) => {
+        capturedExtra = args.extraCostUsd;
+        return realRunLoop(args);
+      },
+      makeDevAgent: () => ({ run: async () => devOk({ costUsd: 1 }) }),
+      runChecks: async () => checksPass(),
+      computeDiff: async () => cleanDiff(),
+      commitAll: async () => true,
+      // Priced commit-message text call.
+      generateText: async () => ({ text: "feat: task title", usage: fakeUsage, costUsd: 0.05 }),
+    });
+
+    const { exitCode } = await runCommand({ task: "priced task" }, h.deps);
+
+    expect(exitCode).toBe(0);
+    // intake ($0.10) + triage ($0.10) seed the loop.
+    expect(capturedExtra).toBeCloseTo(0.2, 6);
+
+    // Final total = dev ($1.00) + all judgment ($0.10*3 + $0.05 = $0.35) = $1.35.
+    const result = h.runLog.result as { costUsd: number; judgmentCostUsd: number };
+    expect(result.judgmentCostUsd).toBeCloseTo(0.35, 6);
+    expect(result.costUsd).toBeCloseTo(1.35, 6);
+
+    // Printed line shows the priced breakdown, not the unpriced caveat.
+    const printed = h.stdout.join("");
+    expect(printed).toContain("Total cost: $1.35");
+    expect(printed).toContain("dev $1.00");
+    expect(printed).toContain("judgment $0.35");
+    expect(printed).not.toContain("unpriced");
   });
 });
 
