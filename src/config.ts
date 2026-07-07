@@ -171,8 +171,8 @@ export function parseConfig(text: string, source = "config"): Config {
 /**
  * Load and validate the devloop config from disk.
  *
- * @param configPath - Path to the config file, or a directory containing
- *   `devloop.config.json`. Defaults to `devloop.config.json` in the cwd.
+ * @param configPath - Path to the config file. Defaults to
+ *   `devloop.config.json` in the cwd.
  * @returns The validated config with defaults applied.
  * @throws If the file is missing (with a hint to run `devloop init`) or invalid.
  */
